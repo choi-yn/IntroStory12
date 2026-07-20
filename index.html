@@ -502,6 +502,56 @@
       0%, 100% { transform: translateY(0); }
       50% { transform: translateY(-10px); }
     }
+
+    /* 시작 버튼 (오디오 잠금 해제용) */
+    #start-gate {
+      position: absolute;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(20, 28, 24, 0.42);
+      -webkit-tap-highlight-color: transparent;
+    }
+    #start-gate.hidden {
+      display: none;
+    }
+    #start-btn {
+      appearance: none;
+      border: 3px solid #fff;
+      cursor: pointer;
+      color: #2d5a3d;
+      font-size: clamp(18px, 2.8vw, 24px);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      padding: 0.7em 1.6em 0.75em;
+      border-radius: 999px;
+      background: linear-gradient(165deg, #E8F9C8 0%, #B8E986 45%, #8FD460 100%);
+      box-shadow:
+        0 0 0 3px rgba(100, 170, 70, 0.35),
+        0 6px 0 #5FA83A,
+        0 10px 22px rgba(40, 90, 30, 0.25);
+      transform-origin: center bottom;
+      animation: start-btn-bounce 1.4s ease-in-out infinite;
+    }
+    #start-btn::before {
+      content: '▶ ';
+      font-size: 0.78em;
+      vertical-align: 0.05em;
+    }
+    #start-btn:active {
+      animation: none;
+      transform: translateY(4px);
+      box-shadow:
+        0 0 0 3px rgba(100, 170, 70, 0.3),
+        0 2px 0 #5FA83A,
+        0 4px 12px rgba(40, 90, 30, 0.2);
+    }
+    @keyframes start-btn-bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-7px); }
+    }
   </style>
 </head>
 <body>
@@ -542,6 +592,9 @@
   </div>
   <div id="whiteout" aria-hidden="true"></div>
   <div id="confetti" aria-hidden="true"></div>
+  <div id="start-gate" aria-hidden="false">
+    <button type="button" id="start-btn" aria-label="시작">시작!</button>
+  </div>
 </div>
 
 <script>
@@ -1369,8 +1422,43 @@
     });
   }
 
-  // 시작: 세 유아 나란히 보이는 상태에서 스토리 시작
-  playStep(0);
+  // 시작 버튼: 터치로 오디오 잠금 해제 후 스토리 시작
+  const startGate = document.getElementById('start-gate');
+  const startBtn = document.getElementById('start-btn');
+  const SILENT_AUDIO =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+  function unlockAudioThenStart() {
+    if (startGate) {
+      startGate.classList.add('hidden');
+      startGate.setAttribute('aria-hidden', 'true');
+    }
+    const unlock = new Audio(SILENT_AUDIO);
+    unlock.volume = 0.01;
+    const begin = () => playStep(0);
+    unlock.play().then(() => {
+      unlock.pause();
+      begin();
+    }).catch(() => begin());
+  }
+
+  if (startBtn) {
+    const onStart = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      startBtn.removeEventListener('pointerdown', onStart);
+      startBtn.removeEventListener('touchstart', onStart);
+      startBtn.removeEventListener('click', onStart);
+      unlockAudioThenStart();
+    };
+    startBtn.addEventListener('pointerdown', onStart, { once: true });
+    startBtn.addEventListener('touchstart', onStart, { once: true, passive: false });
+    startBtn.addEventListener('click', onStart, { once: true });
+  } else if (startGate) {
+    startGate.addEventListener('click', unlockAudioThenStart, { once: true });
+  } else {
+    playStep(0);
+  }
 </script>
 </body>
 </html>
