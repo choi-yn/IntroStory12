@@ -685,6 +685,50 @@
     img.src = src;
   });
 
+  // 그룹 대사: Web Audio로 샘플 단위 동시 재생
+  const GROUP_AUDIO_SRCS = [
+    "sound/audio_헬씨_대사1.mp3",
+    "sound/audio_에티_대사1.mp3",
+    "sound/audio_세이피_대사1.mp3",
+    "sound/audio_헬씨_대사3.mp3",
+    "sound/audio_에티_대사3.mp3",
+    "sound/audio_세이피_대사3.mp3",
+    "sound/Ascending 3.mp3"
+  ];
+  let audioCtx = null;
+  const audioBufferCache = new Map();
+  let activeBufferSources = [];
+
+  function getAudioCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    return audioCtx;
+  }
+
+  function unlockAudioContext() {
+    const ctx = getAudioCtx();
+    if (ctx.state === 'suspended') {
+      return ctx.resume().catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
+  function preloadAudioBuffers() {
+    const ctx = getAudioCtx();
+    GROUP_AUDIO_SRCS.forEach(src => {
+      if (audioBufferCache.has(src)) return;
+      fetch(src)
+        .then(r => r.arrayBuffer())
+        .then(buf => ctx.decodeAudioData(buf))
+        .then(decoded => { audioBufferCache.set(src, decoded); })
+        .catch(err => console.warn('Audio buffer preload failed:', src, err));
+    });
+  }
+
+  preloadAudioBuffers();
+
   const timeline = [
     {
       bg: BG_DARK,
@@ -733,7 +777,6 @@
       sfx: "sound/Ascending 3.mp3",
       audioList: [
         "sound/audio_헬씨_대사1.mp3",
-        "sound/audio_에티_대사1.mp3",
         "sound/audio_세이피_대사1.mp3"
       ],
       lipSyncGroup: HERO_LIP_GROUP,
@@ -771,7 +814,7 @@
       lipInterval: 360,
       lipReset: "image/세이피.png" + LIP_CACHE
     },
-    // 마지막: 셋이 대사2처럼 입모양 전환 + 대사3 동시 재생
+    // 마지막: 셋이 대사3 동시 재생 + 입모양
     {
       bg: BG_DARK,
       show: [...kids, ...heroes],
@@ -892,6 +935,10 @@
       a.onerror = null;
     });
     activeAudios = [];
+    activeBufferSources.forEach(src => {
+      try { src.stop(); } catch (e) {}
+    });
+    activeBufferSources = [];
   }
 
   const missionOverlay = document.getElementById('mission-overlay');
@@ -1163,37 +1210,77 @@
     });
   }
 
-  function playDialogueList(srcs, onDone) {
-    const list = srcs.map(src => new Audio(src));
-    activeAudios = list;
-    currentAudio = list[0] || null;
-
-    let remaining = list.length;
-    let finished = false;
-
-    const oneDone = () => {
-      remaining -= 1;
-      if (remaining <= 0 && !finished) {
-        finished = true;
-        currentAudio = null;
-        activeAudios = [];
-        onDone();
-      }
-    };
-
-    list.forEach(audio => {
-      audio.onended = oneDone;
-      audio.onerror = () => {
-        console.warn("Audio load/play failed:", audio.src);
-        oneDone();
-      };
-      audio.play().catch(e => {
-        console.warn("Audio Play Error:", e);
-        oneDone();
+  function loadAudioBuffer(src) {
+    if (audioBufferCache.has(src)) {
+      return Promise.resolve(audioBufferCache.get(src));
+    }
+    const ctx = getAudioCtx();
+    return fetch(src)
+      .then(r => r.arrayBuffer())
+      .then(buf => ctx.decodeAudioData(buf))
+      .then(decoded => {
+        audioBufferCache.set(src, decoded);
+        return decoded;
       });
-    });
+  }
 
-    if (list.length === 0) onDone();
+  function playDialogueList(srcs, onDone) {
+    if (!srcs || !srcs.length) {
+      onDone();
+      return;
+    }
+
+    unlockAudioContext().then(() => {
+      const ctx = getAudioCtx();
+      return Promise.all(srcs.map(src => loadAudioBuffer(src).catch(err => {
+        console.warn('Group audio decode failed:', src, err);
+        return null;
+      }))).then(buffers => {
+        const pairs = srcs.map((src, i) => ({ src, buffer: buffers[i] })).filter(p => p.buffer);
+        if (!pairs.length) {
+          onDone();
+          return;
+        }
+
+        activeBufferSources.forEach(s => { try { s.stop(); } catch (e) {} });
+        activeBufferSources = [];
+
+        const startAt = ctx.currentTime + 0.04;
+        let ended = 0;
+        let finished = false;
+        const maxDur = Math.max(...pairs.map(p => p.buffer.duration || 0));
+
+        pairs.forEach(({ buffer }) => {
+          const source = ctx.createBufferSource();
+          const gain = ctx.createGain();
+          gain.gain.value = 1;
+          source.buffer = buffer;
+          source.connect(gain);
+          gain.connect(ctx.destination);
+          source.onended = () => {
+            ended += 1;
+            if (ended >= pairs.length && !finished) {
+              finished = true;
+              activeBufferSources = [];
+              onDone();
+            }
+          };
+          source.start(startAt);
+          activeBufferSources.push(source);
+        });
+
+        setTimeout(() => {
+          if (!finished) {
+            finished = true;
+            activeBufferSources = [];
+            onDone();
+          }
+        }, Math.ceil(maxDur * 1000) + 500);
+      });
+    }).catch(err => {
+      console.warn('playDialogueList failed:', err);
+      onDone();
+    });
   }
 
   // 히어로 등장 별가루 — 앞에 덮고, 뒤에서 줌아웃
@@ -1470,11 +1557,17 @@
     }
     const unlock = new Audio(SILENT_AUDIO);
     unlock.volume = 0.01;
-    const begin = () => playStep(0);
-    unlock.play().then(() => {
-      unlock.pause();
-      begin();
-    }).catch(() => begin());
+    const begin = () => {
+      preloadAudioBuffers();
+      playStep(0);
+    };
+    unlockAudioContext()
+      .then(() => unlock.play())
+      .then(() => {
+        unlock.pause();
+        begin();
+      })
+      .catch(() => begin());
   }
 
   if (startBtn) {
