@@ -454,7 +454,7 @@
     #confetti {
       position: absolute;
       inset: 0;
-      z-index: 45;
+      z-index: 55;
       pointer-events: none;
       overflow: hidden;
     }
@@ -960,12 +960,18 @@
   function startConfetti() {
     if (confettiTimer) return;
     confettiEl.innerHTML = '';
-    for (let i = 0; i < 12; i++) spawnConfettiPiece();
-    // 스토리 종료 후에도 계속 뿌리기 (양은 적게)
+    confettiEl.setAttribute('aria-hidden', 'false');
+    for (let i = 0; i < 18; i++) spawnConfettiPiece();
+    // 미션7부터 엔딩까지 계속 뿌리기
     confettiTimer = setInterval(() => {
       spawnConfettiPiece();
-      if (Math.random() > 0.45) spawnConfettiPiece();
-    }, 320);
+      spawnConfettiPiece();
+      if (Math.random() > 0.35) spawnConfettiPiece();
+    }, 280);
+  }
+
+  function ensureConfetti() {
+    if (!confettiTimer) startConfetti();
   }
 
   function playEndingFinale(onDone) {
@@ -996,6 +1002,7 @@
     later(2800, () => {
       whiteoutEl.classList.add('reveal');
       whiteoutEl.classList.remove('active');
+      ensureConfetti();
       const ascend = new Audio("sound/Ascending 3.mp3");
       ascend.volume = 0.7;
       ascend.play().catch(() => {});
@@ -1124,7 +1131,8 @@
   }
 
   function finishStory() {
-    // 종이가루(confettiTimer)는 끄지 않고 계속 유지
+    // 종이가루는 미션7부터 계속 유지 (clearTimers로 끄지 않음)
+    ensureConfetti();
     clearTimers();
     clearSpeaking();
     setTimeout(() => {
