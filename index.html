@@ -462,21 +462,22 @@
       position: absolute;
       top: -12%;
       left: var(--x, 50%);
-      width: var(--w, 1.4cqh);
-      height: var(--h, 2cqh);
+      width: var(--w, 14px);
+      height: var(--h, 18px);
       background: var(--color, #FF6B6B);
       opacity: 0.95;
       border-radius: 1px;
       animation: confetti-fall var(--dur, 4s) linear forwards;
       animation-delay: var(--delay, 0s);
       transform: rotate(var(--rot, 0deg));
+      will-change: transform, opacity;
     }
     .confetti-piece.round {
       border-radius: 50%;
     }
     .confetti-piece.strip {
-      width: var(--w, 0.7cqh);
-      height: var(--h, 2.4cqh);
+      width: var(--w, 8px);
+      height: var(--h, 22px);
       border-radius: 2px;
     }
     @keyframes confetti-fall {
@@ -486,8 +487,8 @@
       }
       8% { opacity: 1; }
       100% {
-        transform: translate3d(var(--drift, 8cqw), 125%, 0) rotate(var(--spin, 720deg));
-        opacity: 0.85;
+        transform: translate3d(var(--drift, 40px), 130%, 0) rotate(var(--spin, 720deg));
+        opacity: 0.9;
       }
     }
 
@@ -984,40 +985,51 @@
   let confettiTimer = null;
 
   function spawnConfettiPiece() {
+    if (!confettiEl) return;
+    const stageH = (stage && stage.clientHeight) || window.innerHeight || 700;
+    const unit = stageH / 100; // 스테이지 높이 1%
     const colors = ['#FF6B6B', '#FFD15C', '#7CFFB2', '#7AB8FF', '#FF9AD5', '#B388FF', '#FF8A5B', '#FFF3A0'];
     const p = document.createElement('span');
     const kind = Math.random();
     p.className = 'confetti-piece' + (kind < 0.33 ? ' round' : kind < 0.66 ? ' strip' : '');
+    const w = (1.6 + Math.random() * 2.2) * unit;
+    const h = (2.2 + Math.random() * 2.8) * unit;
     p.style.setProperty('--x', (Math.random() * 100).toFixed(1) + '%');
     p.style.setProperty('--color', colors[Math.floor(Math.random() * colors.length)]);
-    p.style.setProperty('--w', (1.2 + Math.random() * 1.6).toFixed(2) + 'cqh');
-    p.style.setProperty('--h', (1.8 + Math.random() * 2.2).toFixed(2) + 'cqh');
+    p.style.setProperty('--w', w.toFixed(1) + 'px');
+    p.style.setProperty('--h', h.toFixed(1) + 'px');
     p.style.setProperty('--dur', (3.2 + Math.random() * 2.8).toFixed(2) + 's');
-    p.style.setProperty('--delay', (Math.random() * 0.2).toFixed(2) + 's');
-    p.style.setProperty('--drift', ((Math.random() - 0.5) * 18).toFixed(1) + 'cqw');
+    p.style.setProperty('--delay', (Math.random() * 0.15).toFixed(2) + 's');
+    p.style.setProperty('--drift', (((Math.random() - 0.5) * 28) * unit).toFixed(1) + 'px');
     p.style.setProperty('--spin', ((Math.random() > 0.5 ? 1 : -1) * (420 + Math.random() * 520)).toFixed(0) + 'deg');
     p.style.setProperty('--rot', (Math.random() * 360).toFixed(0) + 'deg');
     confettiEl.appendChild(p);
     setTimeout(() => {
       if (p.parentNode) p.parentNode.removeChild(p);
-    }, 6500);
+    }, 7000);
   }
 
-  function startConfetti() {
-    if (confettiTimer) return;
+  function startConfetti(force) {
+    if (confettiTimer && !force) return;
+    if (confettiTimer) {
+      clearInterval(confettiTimer);
+      confettiTimer = null;
+    }
+    if (!confettiEl) return;
     confettiEl.innerHTML = '';
     confettiEl.setAttribute('aria-hidden', 'false');
-    for (let i = 0; i < 18; i++) spawnConfettiPiece();
-    // 미션7부터 엔딩까지 계속 뿌리기
+    confettiEl.style.zIndex = '55';
+    for (let i = 0; i < 24; i++) spawnConfettiPiece();
+    // 미션7부터 끝까지 계속
     confettiTimer = setInterval(() => {
       spawnConfettiPiece();
       spawnConfettiPiece();
-      if (Math.random() > 0.35) spawnConfettiPiece();
-    }, 280);
+      if (Math.random() > 0.3) spawnConfettiPiece();
+    }, 260);
   }
 
   function ensureConfetti() {
-    if (!confettiTimer) startConfetti();
+    startConfetti(false);
   }
 
   function playEndingFinale(onDone) {
@@ -1133,7 +1145,7 @@
             missionOverlay.classList.add('expanding');
             missionCard.classList.remove('expand-fill');
             missionCard.classList.add('grow-from-tiny', 'show');
-            startConfetti();
+            startConfetti(true);
             const clap = new Audio("sound/sfx/applause.mp3");
             clap.volume = 0.75;
             clap.play().catch(() => {});
